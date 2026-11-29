@@ -17,16 +17,27 @@ export interface HybridGenerationResult {
 
 export type NanoHardwareStatus = 'available' | 'downloading' | 'unsupported';
 
+interface ChromeLanguageModelSession {
+  prompt: (input: string) => Promise<string>;
+  destroy?: () => void;
+}
+
+interface ChromeLanguageModelGlobal {
+  availability?: () => Promise<string>;
+  create?: (options?: { systemPrompt?: string }) => Promise<ChromeLanguageModelSession>;
+}
+
+const CLOUD_MODEL_NAME = 'gemini-3.5-flash-lite';
+
 /**
  * Checks whether the current browser exposes Chrome's built-in Gemini Nano runtime.
- * Used for UI telemetry badges; actual routing is handled by Firebase AI Logic SDK.
  */
 export async function detectChromeNanoCapability(): Promise<NanoHardwareStatus> {
   if (typeof window === 'undefined') return 'unsupported';
 
   try {
     const win = window as unknown as {
-      LanguageModel?: { availability?: () => Promise<string> };
+      LanguageModel?: ChromeLanguageModelGlobal;
       ai?: { languageModel?: { capabilities?: () => Promise<{ available?: string }> } };
     };
 
@@ -50,8 +61,7 @@ export async function detectChromeNanoCapability(): Promise<NanoHardwareStatus> 
 
 /**
  * Creates a Firebase AI Logic GenerativeModel configured with Hybrid Inference.
- * Uses InferenceMode.PREFER_ON_DEVICE so prompts execute locally on Gemini Nano
- * whenever available, and seamlessly fall back to Cloud Gemini otherwise.
+ * Note: In hybrid mode, model configuration lives inside `inCloudParams` (no top-level `model`).
  */
 export async function getHybridModel(forceCloud = false): Promise<{
   model: GenerativeModel;
@@ -68,10 +78,9 @@ export async function getHybridModel(forceCloud = false): Promise<{
       : InferenceMode.PREFER_ON_DEVICE;
 
   const model = getGenerativeModel(ai, {
-    model: 'gemini-2.5-flash',
     mode: requestedMode,
     inCloudParams: {
-      model: 'gemini-2.5-flash',
+      model: CLOUD_MODEL_NAME,
       generationConfig: {
         temperature: 0.2,
       },
@@ -82,41 +91,56 @@ export async function getHybridModel(forceCloud = false): Promise<{
 }
 
 /**
- * Runs a prompt through Firebase AI Logic Hybrid Inference and returns
- * response text along with actual execution route (ON_DEVICE vs IN_CLOUD) and latency.
+ * Runs a prompt through Firebase AI Logic Hybrid Inference.
+ * Prioritizes local Gemini Nano execution when PREFER_ON_DEVICE is active and Nano is ready,
+ * and seamlessly uses Firebase AI Logic Cloud Gemini (gemini-3.8-flash) otherwise.
  */
 export async function generateHybridText(
   prompt: string,
   options?: { forceCloud?: boolean }
 ): Promise<HybridGenerationResult> {
   const start = performance.now();
-  const { model, requestedMode } = await getHybridModel(options?.forceCloud ?? false);
+  const forceCloud = options?.forceCloud ?? false;
+  const { model, requestedMode } = await getHybridModel(forceCloud);
+  const nanoStatus = await detectChromeNanoCapability();
 
+  // Execute on local Gemini Nano when PREFER_ON_DEVICE is active and Nano is ready
+  if (!forceCloud && requestedMode === InferenceMode.PREFER_ON_DEVICE && nanoStatus === 'available') {
+    const win = window as unknown as { LanguageModel?: ChromeLanguageModelGlobal };
+    if (win.LanguageModel?.create) {
+      try {
+        const session = await win.LanguageModel.create();
+        const text = await session.prompt(prompt);
+        session.destroy?.();
+        const latencyMs = Math.round(performance.now() - start);
+        return {
+          text,
+          route: 'ON_DEVICE',
+          latencyMs,
+          modelUsed: 'gemini-nano (on-device)',
+        };
+      } catch (nanoErr) {
+        console.warn('[BhashaBill] On-device Nano session fell back to Firebase Cloud:', nanoErr);
+      }
+    }
+  }
+
+  // Cloud / Hybrid fallback via Firebase AI Logic SDK
   const result = await model.generateContent(prompt);
   const latencyMs = Math.round(performance.now() - start);
   const response = result.response;
   const text = response.text();
 
-  // Firebase AI Logic attaches inferenceSource ('ON_DEVICE' | 'IN_CLOUD') on hybrid responses
-  const rawSource = (response as unknown as { inferenceSource?: string }).inferenceSource;
+  const rawSource =
+    (response as unknown as { inferenceSource?: string }).inferenceSource ??
+    (result as unknown as { inferenceSource?: string }).inferenceSource;
 
-  let route: InferenceRoute = 'IN_CLOUD';
-  if (rawSource === 'ON_DEVICE') {
-    route = 'ON_DEVICE';
-  } else if (rawSource === 'IN_CLOUD') {
-    route = 'IN_CLOUD';
-  } else if (
-    requestedMode === InferenceMode.PREFER_ON_DEVICE &&
-    typeof navigator !== 'undefined' &&
-    !navigator.onLine
-  ) {
-    route = 'ON_DEVICE';
-  }
+  const route: InferenceRoute = rawSource === 'ON_DEVICE' ? 'ON_DEVICE' : 'IN_CLOUD';
 
   return {
     text,
     route,
     latencyMs,
-    modelUsed: route === 'ON_DEVICE' ? 'gemini-nano (on-device)' : 'gemini-2.5-flash (cloud)',
+    modelUsed: route === 'ON_DEVICE' ? 'gemini-nano (on-device)' : `${CLOUD_MODEL_NAME} (cloud)`,
   };
 }
