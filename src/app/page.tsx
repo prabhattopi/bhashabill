@@ -1,6 +1,6 @@
 import { FileText, Cpu, Cloud, ShieldCheck, WifiOff } from 'lucide-react';
 import { HybridDiagnosticsBar } from '@/components/HybridDiagnosticsBar';
-import { VernacularParserWorkbench } from '@/components/VernacularParserWorkbench';
+import { InvoiceStudio } from '@/components/InvoiceStudio';
 
 export default function HomePage() {
   return (
@@ -9,42 +9,42 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-              <FileText className="w-6 h-6"/>
+              <FileText className="w-6 h-6" />
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">BhashaBill</h1>
               <p className="text-xs text-slate-400">Offline-Ready Vernacular Quote &amp; Invoice Studio</p>
             </div>
           </div>
-         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Phase 4 • Hybrid Cloud Enrichment
+            Hybrid AI Studio • v1.0
           </span>
         </div>
       </header>
 
-      <section className="max-w-5xl mx-auto px-6 py-10 w-full space-y-8">
-        <div className="max-w-2xl space-y-3">
+      <section className="max-w-5xl mx-auto px-6 py-8 w-full space-y-8">
+        <div className="max-w-2xl space-y-2.5">
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
             #BuildHybridAI 2026 • Firebase AI Logic
           </p>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
             Rough Hinglish &amp; Regional Notes se Instant GST Invoices — Online ya Offline.
           </h2>
-          <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
+          <p className="text-slate-400 text-sm leading-relaxed">
             On-device Gemini Nano parses vernacular shop notes locally with zero latency and zero data leaks,
             while Firebase AI Logic seamlessly falls back to Cloud Gemini for HSN/GST classification and multilingual buyer catalogs.
           </p>
         </div>
 
-        <VernacularParserWorkbench/>
+        <InvoiceStudio />
 
-        <HybridDiagnosticsBar/>
+        <HybridDiagnosticsBar />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm">
-              <Cpu className="w-4 h-4"/>
+              <Cpu className="w-4 h-4" />
               On-Device Gemini Nano
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -54,7 +54,7 @@ export default function HomePage() {
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-sky-400 font-semibold text-sm">
-              <Cloud className="w-4 h-4"/>
+              <Cloud className="w-4 h-4" />
               Cloud Gemini Fallback
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -64,7 +64,7 @@ export default function HomePage() {
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
-              <WifiOff className="w-4 h-4"/>
+              <WifiOff className="w-4 h-4" />
               Offline Firestore + PDF
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">

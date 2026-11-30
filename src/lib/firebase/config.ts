@@ -79,16 +79,16 @@ export function getOfflineFirestore(): Firestore {
     return firestoreInstance;
   }
 
-  try {
+ try {
     firestoreInstance = initializeFirestore(app, {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
+      experimentalAutoDetectLongPolling: true,
     });
   } catch {
     firestoreInstance = getFirestore(app);
   }
-
   return firestoreInstance;
 }
 
