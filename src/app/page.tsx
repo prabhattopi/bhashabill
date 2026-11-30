@@ -1,5 +1,6 @@
 import { FileText, Cpu, Cloud, ShieldCheck, WifiOff } from 'lucide-react';
 import { HybridDiagnosticsBar } from '@/components/HybridDiagnosticsBar';
+import { VernacularParserWorkbench } from '@/components/VernacularParserWorkbench';
 
 export default function HomePage() {
   return (
@@ -8,7 +9,7 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-              <FileText className="w-6 h-6" />
+              <FileText className="w-6 h-6"/>
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">BhashaBill</h1>
@@ -16,8 +17,8 @@ export default function HomePage() {
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Phase 2 • Hybrid Engine
+            <ShieldCheck className="w-3.5 h-3.5"/>
+            Phase 3 • Vernacular Parser
           </span>
         </div>
       </header>
@@ -36,12 +37,14 @@ export default function HomePage() {
           </p>
         </div>
 
-        <HybridDiagnosticsBar />
+        <VernacularParserWorkbench/>
+
+        <HybridDiagnosticsBar/>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm">
-              <Cpu className="w-4 h-4" />
+              <Cpu className="w-4 h-4"/>
               On-Device Gemini Nano
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -51,7 +54,7 @@ export default function HomePage() {
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-sky-400 font-semibold text-sm">
-              <Cloud className="w-4 h-4" />
+              <Cloud className="w-4 h-4"/>
               Cloud Gemini Fallback
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -61,7 +64,7 @@ export default function HomePage() {
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
-              <WifiOff className="w-4 h-4" />
+              <WifiOff className="w-4 h-4"/>
               Offline Firestore + PDF
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
