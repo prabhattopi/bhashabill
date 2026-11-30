@@ -11,8 +11,13 @@ import {
   Phone,
   FileSpreadsheet,
   Languages,
+  CheckCircle2,
+  Copy,
+  Check,
+  Scale,
 } from 'lucide-react';
 import { parseVernacularNote, type ParsedVernacularResult } from '@/lib/ai/vernacularParser';
+import { enrichInvoiceWithCloud, type CloudEnrichmentResult } from '@/lib/ai/cloudEnricher';
 import type { SupportedLanguage } from '@/types/invoice';
 
 const REALISTIC_PRESETS: {
@@ -40,20 +45,67 @@ const REALISTIC_PRESETS: {
 export function VernacularParserWorkbench() {
   const [rawNote, setRawNote] = useState<string>(REALISTIC_PRESETS[0].note);
   const [language, setLanguage] = useState<SupportedLanguage>('hinglish');
+  const [pitchLanguage, setPitchLanguage] = useState<SupportedLanguage>('hinglish');
   const [parsing, setParsing] = useState<boolean>(false);
-const [result, setResult] = useState<ParsedVernacularResult | null>(null);
+  const [enriching, setEnriching] = useState<boolean>(false);
+  const [result, setResult] = useState<ParsedVernacularResult | null>(null);
+  const [enrichment, setEnrichment] = useState<CloudEnrichmentResult | null>(null);
+  const [copiedPitch, setCopiedPitch] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleParse(forceCloud = false) {
     setParsing(true);
     setError(null);
+    setEnrichment(null);
     try {
       const parsed = await parseVernacularNote(rawNote, language, { forceCloud });
       setResult(parsed);
+      setPitchLanguage(language);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse vernacular note');
     } finally {
       setParsing(false);
+    }
+  }
+
+  async function handleCloudEnrich() {
+    if (!result) return;
+    setEnriching(true);
+    setError(null);
+    try {
+      const enriched = await enrichInvoiceWithCloud({
+        items: result.items,
+        buyerName: result.buyerName,
+        documentType: result.documentType,
+        targetLanguage: pitchLanguage,
+      });
+      setEnrichment(enriched);
+      setResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: enriched.items,
+              subtotal: enriched.subtotal,
+              totalGst: enriched.totalGst,
+              grandTotal: enriched.grandTotal,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cloud enrichment failed');
+    } finally {
+      setEnriching(false);
+    }
+  }
+
+  async function copyPitchToClipboard() {
+    if (!enrichment?.translatedBuyerNote) return;
+    try {
+      await navigator.clipboard.writeText(enrichment.translatedBuyerNote);
+      setCopiedPitch(true);
+      setTimeout(() => setCopiedPitch(false), 2000);
+    } catch {
+      // Clipboard fallback ignored
     }
   }
 
@@ -62,9 +114,9 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Languages className="w-4 h-4 text-emerald-400"/>
+            <Languages className="w-4 h-4 text-emerald-400" />
             <h3 className="text-base font-semibold text-white">
-              Vernacular Note → Structured GST Line-Item Parser
+              Step 1: On-Device Vernacular Note → Structured GST Line Items
             </h3>
           </div>
           <p className="text-xs text-slate-400">
@@ -102,6 +154,7 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
             onClick={() => {
               setRawNote(preset.note);
               setLanguage(preset.language);
+              setEnrichment(null);
             }}
             className="text-xs px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
           >
@@ -128,9 +181,9 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold text-xs transition cursor-pointer"
           >
             {parsing ? (
-              <Loader2 className="w-4 h-4 animate-spin"/>
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-4 h-4"/>
+              <Sparkles className="w-4 h-4" />
             )}
             Extract Items On-Device (Hybrid Auto)
           </button>
@@ -141,7 +194,7 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
             disabled={parsing || !rawNote.trim()}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-medium text-xs border border-slate-700 transition cursor-pointer"
           >
-            <Cloud className="w-4 h-4 text-sky-400"/>
+            <Cloud className="w-4 h-4 text-sky-400" />
             Force Cloud Parse (Gemini 3.8 Flash)
           </button>
         </div>
@@ -168,13 +221,13 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
                 }`}
               >
                 {result.route === 'ON_DEVICE' ? (
-                  <Cpu className="w-3.5 h-3.5"/>
+                  <Cpu className="w-3.5 h-3.5" />
                 ) : result.route === 'IN_CLOUD' ? (
-                  <Cloud className="w-3.5 h-3.5"/>
+                  <Cloud className="w-3.5 h-3.5" />
                 ) : (
-                  <ShieldAlert className="w-3.5 h-3.5"/>
+                  <ShieldAlert className="w-3.5 h-3.5" />
                 )}
-                {result.route} ({result.modelUsed})
+                Parse: {result.route} ({result.modelUsed})
               </span>
 
               <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300 font-medium">
@@ -190,7 +243,7 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
           {/* Buyer Metadata */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80">
-              <User className="w-3.5 h-3.5 text-emerald-400 shrink-0"/>
+              <User className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <div>
                 <p className="text-slate-500">Buyer / Party</p>
                 <p className="font-medium text-slate-200">{result.buyerName}</p>
@@ -198,7 +251,7 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
             </div>
 
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80">
-              <Phone className="w-3.5 h-3.5 text-sky-400 shrink-0"/>
+              <Phone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <div>
                 <p className="text-slate-500">Phone</p>
                 <p className="font-medium text-slate-200">{result.buyerPhone || 'Not specified'}</p>
@@ -206,7 +259,7 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
             </div>
 
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80">
-              <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400 shrink-0"/>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <div>
                 <p className="text-slate-500">Detected Line Items</p>
                 <p className="font-medium text-slate-200">{result.items.length} items</p>
@@ -273,6 +326,93 @@ const [result, setResult] = useState<ParsedVernacularResult | null>(null);
                 ₹{result.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
+          </div>
+
+          {/* Step 2: Cloud Gemini Hybrid Enrichment Bar */}
+          <div className="pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Scale className="w-4 h-4 text-sky-400" />
+                <span className="text-xs font-semibold text-white">
+                  Step 2: Cloud Gemini HSN/GST Audit &amp; Regional Buyer Pitch
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Buyer WhatsApp Pitch Language"
+                  value={pitchLanguage}
+                  onChange={(e) => setPitchLanguage(e.target.value as SupportedLanguage)}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+                >
+                  <option value="hinglish">Pitch: Hinglish</option>
+                  <option value="hindi">Pitch: Hindi (हिन्दी)</option>
+                  <option value="bengali">Pitch: Bengali (বাংলা)</option>
+                  <option value="marathi">Pitch: Marathi (मराठी)</option>
+                  <option value="tamil">Pitch: Tamil (தமிழ்)</option>
+                  <option value="english">Pitch: English</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleCloudEnrich}
+                  disabled={enriching}
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                >
+                  {enriching ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Cloud className="w-3.5 h-3.5" />
+                  )}
+                  Verify HSN/GST &amp; Generate Pitch (Cloud)
+                </button>
+              </div>
+            </div>
+
+            {enrichment && (
+              <div className="rounded-xl bg-slate-900/90 border border-sky-500/30 p-3.5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Enrichment Route: {enrichment.route} ({enrichment.modelUsed})
+                  </span>
+                  <span className="font-mono text-slate-400">{enrichment.latencyMs} ms</span>
+                </div>
+
+                <p className="text-slate-300 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <strong className="text-sky-400">GST &amp; HSN Audit:</strong>{' '}
+                  {enrichment.gstComplianceNote}
+                </p>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 font-medium">
+                      Buyer WhatsApp Summary ({pitchLanguage.toUpperCase()}):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyPitchToClipboard}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 transition cursor-pointer"
+                    >
+                      {copiedPitch ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          Copy WhatsApp Text
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-slate-200 bg-slate-950 p-3 rounded-lg border border-slate-800 leading-relaxed">
+                    {enrichment.translatedBuyerNote}
+                  </pre>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

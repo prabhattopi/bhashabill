@@ -51,7 +51,6 @@ export function initClientAppCheck(): AppCheck | null {
 
   const debugToken = process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN;
   if (debugToken) {
-    // Enables Firebase App Check debug token mode for local dev & hackathon judging
     (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
       debugToken;
   }
@@ -87,7 +86,6 @@ export function getOfflineFirestore(): Firestore {
       }),
     });
   } catch {
-    // Fallback if Firestore was already initialized during Next.js HMR
     firestoreInstance = getFirestore(app);
   }
 
@@ -113,16 +111,21 @@ export async function ensureAnonymousUser(): Promise<string | null> {
 
 export async function getHybridRemoteFlag(): Promise<boolean> {
   if (typeof window === 'undefined' || !isFirebaseConfigured()) return true;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+
   try {
     if (!remoteConfigInstance) {
       remoteConfigInstance = getRemoteConfig(getFirebaseApp());
       remoteConfigInstance.settings.minimumFetchIntervalMillis = 60_000;
+      remoteConfigInstance.settings.fetchTimeoutMillis = 3_000;
       remoteConfigInstance.defaultConfig = { prefer_on_device: true };
     }
-    await fetchAndActivate(remoteConfigInstance);
+    await Promise.race([
+      fetchAndActivate(remoteConfigInstance),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('RC timeout')), 2_500)),
+    ]);
     return getBoolean(remoteConfigInstance, 'prefer_on_device');
   } catch {
-    // Default to PREFER_ON_DEVICE when offline
     return true;
   }
 }

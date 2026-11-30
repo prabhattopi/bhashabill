@@ -142,54 +142,16 @@ function parseVernacularOfflineHeuristic(rawNote: string): RawParsedPayload {
 }
 
 function buildVernacularExtractionPrompt(rawNote: string, language: SupportedLanguage): string {
-  return `You are an expert Indian merchant billing parser. Convert rough shopkeeper notes written in Hinglish, Hindi, or regional Indian languages into clean structured JSON for an invoice or quotation.
+  return `Extract ALL items from this ${language} Indian shop note into valid JSON. Return ONLY JSON, no markdown.
+Rules: Extract every single item mentioned. Map units: kilo->kg, bora/katta->bag, nag->pcs, dibba/peti->box, litre->ltr. Set documentType="QUOTE" if quote/quotation/estimate/bhav/rate appears, else "TAX_INVOICE".
 
-Rules:
-1. Return ONLY valid JSON matching the exact schema below. Do not include explanations.
-2. Normalize vernacular units cleanly: "kilo" -> "kg", "bora"/"katta" -> "bag", "nag"/"peice" -> "pcs", "dibba"/"peti" -> "box", "litre" -> "ltr".
-3. Translate item names into clean English billing titles while keeping the original phrase in "vernacularNote".
-4. Extract buyerName and buyerPhone if mentioned (otherwise use "Walk-in Customer" and "").
-5. Set "documentType" to "QUOTE" if words like quote, estimate, quotation, bhav, rate list appear; otherwise "TAX_INVOICE".
-6. Estimate a realistic Indian GST slab (0, 5, 12, or 18) and 4-digit HSN code for each item.
+Example:
+Note: "Raj Traders (9800112233) quote: 4 bora cement 380 rate, 12 kilo sariya 65 kg"
+Output: {"documentType":"QUOTE","buyerName":"Raj Traders","buyerPhone":"9800112233","buyerState":"India","items":[{"name":"Cement Bag","vernacularNote":"4 bora cement 380 rate","quantity":4,"unit":"bag","unitPrice":380,"hsnCode":"2523","gstRate":18},{"name":"Steel Sariya","vernacularNote":"12 kilo sariya 65 kg","quantity":12,"unit":"kg","unitPrice":65,"hsnCode":"7214","gstRate":18}]}
 
-Schema:
-{
-  "documentType": "QUOTE" | "TAX_INVOICE",
-  "buyerName": "string",
-  "buyerPhone": "string",
-  "buyerState": "string",
-  "items": [
-    {
-      "name": "string",
-      "vernacularNote": "string",
-      "quantity": number,
-      "unit": "string",
-      "unitPrice": number,
-      "hsnCode": "string",
-      "gstRate": number
-    }
-  ]
-}
-
-Example Input:
-"Sharma Hardware (9876543210) ko quotation bhejna hai: 10 bora UltraTech cement 380 ke bhav se, 50 kilo TMT sariya 65 rupaye kg, 2 dibba Asian Paints primer 450 each"
-
-Example Output:
-{
-  "documentType": "QUOTE",
-  "buyerName": "Sharma Hardware",
-  "buyerPhone": "9876543210",
-  "buyerState": "Delhi",
-  "items": [
-    { "name": "UltraTech Cement (50kg Bag)", "vernacularNote": "10 bora UltraTech cement 380 ke bhav se", "quantity": 10, "unit": "bag", "unitPrice": 380, "hsnCode": "2523", "gstRate": 28 },
-    { "name": "TMT Steel Bar (Sariya)", "vernacularNote": "50 kilo TMT sariya 65 rupaye kg", "quantity": 50, "unit": "kg", "unitPrice": 65, "hsnCode": "7214", "gstRate": 18 },
-    { "name": "Asian Paints Primer", "vernacularNote": "2 dibba Asian Paints primer 450 each", "quantity": 2, "unit": "box", "unitPrice": 450, "hsnCode": "3209", "gstRate": 18 }
-  ]
-}
-
-Target Language Context: ${language}
-Merchant Note Input:
-"${rawNote.replace(/"/g, '\\"')}"`;
+Now extract ALL items from:
+Note: "${rawNote.replace(/"/g, '\\"')}"
+Output:`;
 }
 
 /**

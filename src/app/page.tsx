@@ -16,9 +16,9 @@ export default function HomePage() {
               <p className="text-xs text-slate-400">Offline-Ready Vernacular Quote &amp; Invoice Studio</p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-            <ShieldCheck className="w-3.5 h-3.5"/>
-            Phase 3 • Vernacular Parser
+         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Phase 4 • Hybrid Cloud Enrichment
           </span>
         </div>
       </header>

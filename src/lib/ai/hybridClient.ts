@@ -19,6 +19,7 @@ export type NanoHardwareStatus = 'available' | 'downloading' | 'unsupported';
 
 interface ChromeLanguageModelSession {
   prompt: (input: string) => Promise<string>;
+  clone?: () => Promise<ChromeLanguageModelSession>;
   destroy?: () => void;
 }
 
@@ -28,10 +29,34 @@ interface ChromeLanguageModelGlobal {
 }
 
 const CLOUD_MODEL_NAME = 'gemini-3.5-flash-lite';
+const CLOUD_TIMEOUT_MS = 25_000;
 
-/**
- * Checks whether the current browser exposes Chrome's built-in Gemini Nano runtime.
- */
+let warmNanoSession: ChromeLanguageModelSession | null = null;
+let warmingPromise: Promise<ChromeLanguageModelSession | null> | null = null;
+
+const modelCache = new Map<string, GenerativeModel>();
+
+async function getWarmNanoSession(): Promise<ChromeLanguageModelSession | null> {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as { LanguageModel?: ChromeLanguageModelGlobal };
+  if (!win.LanguageModel?.create) return null;
+
+  if (warmNanoSession) return warmNanoSession;
+  if (warmingPromise) return warmingPromise;
+
+  warmingPromise = win.LanguageModel.create()
+    .then((session) => {
+      warmNanoSession = session;
+      return session;
+    })
+    .catch(() => null)
+    .finally(() => {
+      warmingPromise = null;
+    });
+
+  return warmingPromise;
+}
+
 export async function detectChromeNanoCapability(): Promise<NanoHardwareStatus> {
   if (typeof window === 'undefined') return 'unsupported';
 
@@ -43,7 +68,10 @@ export async function detectChromeNanoCapability(): Promise<NanoHardwareStatus> 
 
     if (win.LanguageModel?.availability) {
       const status = await win.LanguageModel.availability();
-      if (status === 'available' || status === 'readily') return 'available';
+      if (status === 'available' || status === 'readily') {
+        void getWarmNanoSession();
+        return 'available';
+      }
       if (status === 'downloading' || status === 'after-download') return 'downloading';
     }
 
@@ -59,59 +87,81 @@ export async function detectChromeNanoCapability(): Promise<NanoHardwareStatus> 
   return 'unsupported';
 }
 
-/**
- * Creates a Firebase AI Logic GenerativeModel configured with Hybrid Inference.
- * Note: In hybrid mode, model configuration lives inside `inCloudParams` (no top-level `model`).
- */
-export async function getHybridModel(forceCloud = false): Promise<{
+export async function getHybridModel(
+  forceCloud = false,
+  jsonMode = false
+): Promise<{
   model: GenerativeModel;
   requestedMode: InferenceMode;
 }> {
   initClientAppCheck();
+
+  const requestedMode = forceCloud
+    ? InferenceMode.ONLY_IN_CLOUD
+    : (await getHybridRemoteFlag())
+    ? InferenceMode.PREFER_ON_DEVICE
+    : InferenceMode.ONLY_IN_CLOUD;
+
+  const cacheKey = `${requestedMode}_${jsonMode ? 'json' : 'text'}`;
+  const cached = modelCache.get(cacheKey);
+  if (cached) {
+    return { model: cached, requestedMode };
+  }
+
   const app = getFirebaseApp();
   const ai = getAI(app, { backend: new GoogleAIBackend() });
 
-  const remotePreferOnDevice = await getHybridRemoteFlag();
-  const requestedMode =
-    forceCloud || !remotePreferOnDevice
-      ? InferenceMode.ONLY_IN_CLOUD
-      : InferenceMode.PREFER_ON_DEVICE;
-
-  const model = getGenerativeModel(ai, {
+ const model = getGenerativeModel(ai, {
     mode: requestedMode,
     inCloudParams: {
       model: CLOUD_MODEL_NAME,
       generationConfig: {
         temperature: 0.2,
+        ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
       },
     },
   });
-
+  modelCache.set(cacheKey, model);
   return { model, requestedMode };
 }
 
-/**
- * Runs a prompt through Firebase AI Logic Hybrid Inference.
- * Prioritizes local Gemini Nano execution when PREFER_ON_DEVICE is active and Nano is ready,
- * and seamlessly uses Firebase AI Logic Cloud Gemini (gemini-3.8-flash) otherwise.
- */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms / 1000}s`));
+    }, ms);
+
+    promise
+      .then((val) => {
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
 export async function generateHybridText(
   prompt: string,
-  options?: { forceCloud?: boolean }
+  options?: { forceCloud?: boolean; jsonMode?: boolean }
 ): Promise<HybridGenerationResult> {
   const start = performance.now();
   const forceCloud = options?.forceCloud ?? false;
-  const { model, requestedMode } = await getHybridModel(forceCloud);
+  const jsonMode = options?.jsonMode ?? false;
+  const { model, requestedMode } = await getHybridModel(forceCloud, jsonMode);
   const nanoStatus = await detectChromeNanoCapability();
 
-  // Execute on local Gemini Nano when PREFER_ON_DEVICE is active and Nano is ready
   if (!forceCloud && requestedMode === InferenceMode.PREFER_ON_DEVICE && nanoStatus === 'available') {
-    const win = window as unknown as { LanguageModel?: ChromeLanguageModelGlobal };
-    if (win.LanguageModel?.create) {
-      try {
-        const session = await win.LanguageModel.create();
-        const text = await session.prompt(prompt);
-        session.destroy?.();
+    try {
+      const baseSession = await getWarmNanoSession();
+      if (baseSession) {
+        const activeSession = baseSession.clone ? await baseSession.clone() : baseSession;
+        const text = await activeSession.prompt(prompt);
+        if (activeSession !== baseSession) {
+          activeSession.destroy?.();
+        }
         const latencyMs = Math.round(performance.now() - start);
         return {
           text,
@@ -119,14 +169,18 @@ export async function generateHybridText(
           latencyMs,
           modelUsed: 'gemini-nano (on-device)',
         };
-      } catch (nanoErr) {
-        console.warn('[BhashaBill] On-device Nano session fell back to Firebase Cloud:', nanoErr);
       }
+    } catch (nanoErr) {
+      warmNanoSession = null;
+      console.warn('[BhashaBill] On-device Nano session fell back to Firebase Cloud:', nanoErr);
     }
   }
 
-  // Cloud / Hybrid fallback via Firebase AI Logic SDK
-  const result = await model.generateContent(prompt);
+  const result = await withTimeout(
+    model.generateContent(prompt),
+    CLOUD_TIMEOUT_MS,
+    'Firebase Cloud Gemini inference'
+  );
   const latencyMs = Math.round(performance.now() - start);
   const response = result.response;
   const text = response.text();
